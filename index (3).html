@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050a12">
+<title>J.A.R.V.I.S. // Vision 0.6.1</title>
+<style>
+:root{--ice:#a9e8ff;--blue:#287bb8;--panel:rgba(4,17,31,.78);--muted:#a9c7d9}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#03070d;color:#e8f8ff;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif}
+#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#02060b;z-index:0}
+#overlay{position:fixed;inset:0;width:100%;height:100%;z-index:2;pointer-events:none}
+.shade{position:fixed;inset:0;z-index:1;pointer-events:none;background:linear-gradient(180deg,rgba(2,8,17,.48),transparent 25%,transparent 65%,rgba(2,8,17,.72))}
+.hud{position:fixed;inset:0;padding:max(18px,env(safe-area-inset-top)) 18px max(16px,env(safe-area-inset-bottom));z-index:3;pointer-events:none}
+.top{display:flex;justify-content:space-between;align-items:center;font-size:10px;letter-spacing:.2em;color:var(--ice);text-shadow:0 0 12px #1688c9}
+.brand{font-weight:750}.status{display:flex;gap:8px;align-items:center;color:#d4f1ff}
+.dot{width:6px;height:6px;border-radius:50%;background:#61d7ff;box-shadow:0 0 10px #61d7ff}
+.corner{position:absolute;width:24px;height:24px;border-color:rgba(169,232,255,.62);border-style:solid;opacity:.85}
+.tl{top:72px;left:16px;border-width:1px 0 0 1px}.tr{top:72px;right:16px;border-width:1px 1px 0 0}
+.bl{bottom:155px;left:16px;border-width:0 0 1px 1px}.br{bottom:155px;right:16px;border-width:0 1px 1px 0}
+.info{position:absolute;left:20px;top:94px;max-width:min(78vw,350px);padding:10px 13px;border-left:1px solid var(--ice);background:linear-gradient(90deg,rgba(5,25,43,.78),rgba(5,25,43,0));font-size:12px;line-height:1.45;color:#e0f6ff;text-shadow:0 1px 5px #000}
+.info strong{display:block;color:var(--ice);font-size:9px;letter-spacing:.2em;margin-bottom:4px}
+.bottom{position:absolute;left:18px;right:18px;bottom:max(18px,env(safe-area-inset-bottom));pointer-events:auto}
+.readout{min-height:44px;margin-bottom:9px;padding:10px 12px;background:var(--panel);border:1px solid rgba(115,204,255,.3);backdrop-filter:blur(12px);font-size:12px;color:#d7f2ff;display:flex;align-items:center;gap:9px}
+.readout .smallDot{width:5px;height:5px;background:var(--ice);border-radius:50%;flex:none;box-shadow:0 0 8px var(--ice)}
+.diagnostics{padding:7px 10px;margin-bottom:9px;background:rgba(2,10,19,.68);border-left:1px solid rgba(169,232,255,.4);font-size:10px;line-height:1.5;color:#9fc4d8;white-space:pre-line}
+.controls{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+button{border:1px solid rgba(131,210,255,.46);background:rgba(5,20,36,.88);color:#dff7ff;padding:13px 7px;font-size:9px;letter-spacing:.1em;font-weight:700;backdrop-filter:blur(12px);min-height:46px}
+button.primary{background:rgba(25,92,139,.86);border-color:rgba(169,232,255,.82)}
+button.active{background:rgba(35,128,180,.9);box-shadow:0 0 18px rgba(62,183,255,.22)}
+button:disabled{opacity:.45}
+.footer{display:flex;justify-content:space-between;margin-top:9px;font-size:9px;letter-spacing:.16em;color:rgba(194,231,250,.75)}
+#permission{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:28px;background:rgba(2,8,16,.92);z-index:10;text-align:center}
+#permission .box{max-width:340px}#permission h1{font-size:18px;letter-spacing:.22em;color:var(--ice)}
+#permission p{font-size:13px;line-height:1.6;color:#b9d6e8}
+#permission button{width:100%;margin-top:12px}
+.hidden{display:none!important}
+@media(min-width:700px){.hud{padding:24px 28px}.bottom{left:28px;right:28px;max-width:580px}.corner.tl,.corner.tr{top:86px}}
+</style>
+</head>
+<body>
+<video id="cam" autoplay muted playsinline></video>
+<canvas id="overlay"></canvas>
+<div class="shade"></div>
+<div class="hud">
+ <div class="top"><div class="brand">J.A.R.V.I.S. <span style="opacity:.58">/ VISION 0.6.1</span></div><div class="status"><span class="dot"></span><span id="state">SYSTEM STANDBY</span></div></div>
+ <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+ <div class="info"><strong id="infoHead">VISUAL INTERFACE</strong><span id="infoText">Kamerajärjestelmä odottaa käynnistystä.</span></div>
+ <div class="bottom">
+  <div class="readout"><span class="smallDot"></span><span id="readout">J.A.R.V.I.S. valmis käynnistettäväksi.</span></div>
+  <div class="diagnostics" id="diagnostics">CAMERA: OFF  ·  VISION MODEL: NOT LOADED
+TRACKING: OFF  ·  DETECTIONS: 0</div>
+  <div class="controls">
+   <button class="primary" id="recognize" disabled>TUNNISTA</button>
+   <button id="tracking" disabled>2D SEURANTA: OFF</button>
+   <button id="listen" disabled>KUUNTELE</button>
+  </div>
+  <div class="footer"><span>GLASSES HUD // LIVE OPTICS</span><span id="fps">INITIALIZING</span></div>
+ </div>
+</div>
+<div id="permission"><div class="box"><h1>J.A.R.V.I.S.</h1><p>VISION SYSTEM // 0.6.1<br>Reaaliaikainen objektintunnistus ja 2D-kohdeseuranta.</p><button class="primary" id="start">KÄYNNISTÄ JÄRJESTELMÄ</button><p id="error" aria-live="polite"></p></div></div>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script>
+const video=document.getElementById('cam'),canvas=document.getElementById('overlay'),ctx=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+let model=null,stream=null,tracking=false,loopBusy=false,recognition=null,listening=false,tracks=[],nextId=1,lastCount=0,trackTimer=null;
+const fi={person:'henkilö',bicycle:'polkupyörä',car:'auto',motorcycle:'moottoripyörä',airplane:'lentokone',bus:'bussi',train:'juna',truck:'kuorma-auto',boat:'vene',traffic_light:'liikennevalo',bench:'penkki',bird:'lintu',cat:'kissa',dog:'koira',horse:'hevonen',sheep:'lammas',cow:'lehmä',elephant:'norsu',bear:'karhu',zebra:'seepra',giraffe:'kirahvi',backpack:'reppu',umbrella:'sateenvarjo',handbag:'käsilaukku',suitcase:'matkalaukku',frisbee:'frisbee',skis:'sukset',snowboard:'lumilauta',sports_ball:'pallo',kite:'leija',bottle:'pullo',wine_glass:'lasi',cup:'kuppi',fork:'haarukka',knife:'veitsi',spoon:'lusikka',bowl:'kulho',banana:'banaani',apple:'omena',sandwich:'voileipä',orange:'appelsiini',broccoli:'parsakaali',carrot:'porkkana',pizza:'pizza',donut:'donitsi',cake:'kakku',chair:'tuoli',couch:'sohva',potted_plant:'ruukkukasvi',bed:'sänky',dining_table:'ruokapöytä',toilet:'WC-istuin',tv:'televisio',laptop:'kannettava tietokone',mouse:'hiiri',remote:'kaukosäädin',keyboard:'näppäimistö',cell_phone:'puhelin',microwave:'mikroaaltouuni',oven:'uuni',toaster:'leivänpaahdin',sink:'pesuallas',refrigerator:'jääkaappi',book:'kirja',clock:'kello',vase:'maljakko',scissors:'sakset',teddy_bear:'nalle',hair_drier:'hiustenkuivaaja',toothbrush:'hammasharja'};
+function setStatus(s){$('state').textContent=s}
+function message(s){$('readout').textContent=s;$('infoText').textContent=s}
+function diagnostics(extra=''){ $('diagnostics').textContent=
+'CAMERA: '+(stream?'ONLINE':'OFF')+'  ·  MODEL: '+(model?'READY':'LOADING')+
+'\nTRACKING: '+(tracking?'ON':'OFF')+'  ·  DETECTIONS: '+lastCount+(extra?'\n'+extra:'');}
+function say(t){if(!('speechSynthesis'in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='fi-FI';u.rate=.94;u.pitch=.82;speechSynthesis.speak(u)}
+function resize(){const d=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(innerWidth*d);canvas.height=Math.round(innerHeight*d);canvas.style.width=innerWidth+'px';canvas.style.height=innerHeight+'px';ctx.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',resize);resize();
+async function startSystem(){
+ $('start').disabled=true;$('start').textContent='KÄYNNISTETÄÄN…';
+ try{
+  if(!navigator.mediaDevices?.getUserMedia)throw new Error('Kamera vaatii HTTPS-yhteyden. Avaa GitHub Pages -osoite, älä paikallista tiedostoa.');
+  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
+  video.srcObject=stream;await new Promise((resolve,reject)=>{video.onloadedmetadata=resolve;video.onerror=reject;setTimeout(()=>reject(new Error('Kameran käynnistys aikakatkaistiin.')),10000)});await video.play();
+  message('Kamera online. Alustetaan näkömallia…');setStatus('LOADING VISION MODEL');diagnostics();
+  if(!window.tf||!window.cocoSsd)throw new Error('Tunnistuskirjastot eivät latautuneet. Tarkista internetyhteys ja päivitä sivu.');
+  await tf.ready();
+  try{await tf.setBackend('webgl');await tf.ready()}catch(e){console.warn('WebGL backend not available; using current TF backend',e)}
+  model=await cocoSsd.load({base:'mobilenet_v2'});
+  $('permission').classList.add('hidden');
+  ['recognize','tracking','listen'].forEach(id=>$(id).disabled=false);
+  setStatus('VISION SYSTEM ONLINE');$('infoHead').textContent='OBJECT RECOGNITION ONLINE';
+  message('Näkömalli ladattu. Paina TUNNISTA tai sano ”Jarvis, mitä mä katon?”');
+  $('fps').textContent='AI VISION ONLINE';diagnostics('BACKEND: '+tf.getBackend());
+ }catch(e){
+  $('error').textContent=(e&&e.message)||'Järjestelmän käynnistys epäonnistui.';
+  $('start').disabled=false;$('start').textContent='YRITÄ UUDELLEEN';
+  setStatus('INITIALIZATION ERROR');message('Käynnistys epäonnistui. Katso virheilmoitus.');diagnostics(e.message||'Unknown error');
+ }
+}
+function mapBox(p){const vw=video.videoWidth,vh=video.videoHeight,sw=innerWidth,sh=innerHeight,scale=Math.max(sw/vw,sh/vh),ox=(sw-vw*scale)/2,oy=(sh-vh*scale)/2;return{x:p.bbox[0]*scale+ox,y:p.bbox[1]*scale+oy,w:p.bbox[2]*scale,h:p.bbox[3]*scale}}
+function render(predictions){
+ ctx.clearRect(0,0,innerWidth,innerHeight);
+ const items=predictions.filter(p=>p.score>=.35).map(p=>({name:p.class,score:p.score,b:mapBox(p),id:null}));
+ for(const item of items){let match=null,best=1e9;for(const old of tracks){if(old.name!==item.name||old.matched)continue;const d=Math.hypot((old.b.x+old.b.w/2)-(item.b.x+item.b.w/2),(old.b.y+old.b.h/2)-(item.b.y+item.b.h/2));if(d<best&&d<Math.max(100,Math.max(item.b.w,item.b.h)*.8)){best=d;match=old}}if(match){item.id=match.id;match.matched=true}else item.id=nextId++}
+ tracks=items.map(x=>({...x,matched:false}));
+ for(const item of items){const {x,y,w,h}=item.b;ctx.save();ctx.strokeStyle='#8fe4ff';ctx.lineWidth=2;ctx.shadowColor='#36bfff';ctx.shadowBlur=9;ctx.strokeRect(x,y,w,h);ctx.shadowBlur=0;const label=(fi[item.name]||item.name)+' · '+Math.round(item.score*100)+'% · #'+item.id;ctx.font='12px system-ui';const width=ctx.measureText(label).width+14,ly=Math.max(26,y-25);ctx.fillStyle='rgba(3,18,31,.92)';ctx.fillRect(x,ly,width,22);ctx.fillStyle='#c8f2ff';ctx.fillText(label,x+7,ly+15);ctx.restore()}
+ lastCount=items.length;diagnostics('MODEL: COCO-SSD / '+(window.tf?tf.getBackend():'?'));
+ return items;
+}
+async function detect(announce=false){
+ if(!model){message('Näkömalli ei ole valmis. Käynnistä järjestelmä uudelleen.');return}
+ if(loopBusy)return; if(video.readyState<2){message('Kamerakuvaa ei ole vielä saatavilla.');return}
+ loopBusy=true;setStatus(tracking?'TRACKING OBJECTS':'ANALYZING FRAME');
+ try{
+  const predictions=await model.detect(video,20,.35),items=render(predictions);
+  const names=[...new Set(items.map(x=>fi[x.name]||x.name))];
+  if(announce){if(names.length){const result='Tunnistin: '+names.join(', ')+'.';message(result);say(result)}else{message('Kuvasta ei löytynyt mallin tunnistamia kohteita. Kokeile valaistumpaa näkymää tai tuo esine lähemmäs.');say('En tunnistanut kohteita. Kokeile tuoda esine lähemmäs.')}}
+  setStatus(tracking?'TRACKING OBJECTS':'VISION SYSTEM ONLINE');
+  $('fps').textContent=items.length+' OBJECT(S) DETECTED';
+ }catch(e){message('Tunnistusvirhe: '+e.message);setStatus('VISION ERROR');diagnostics(e.message)}
+ finally{loopBusy=false}
+}
+$('start').addEventListener('click',startSystem);
+$('recognize').addEventListener('click',()=>detect(true));
+$('tracking').addEventListener('click',()=>{
+ tracking=!tracking;$('tracking').classList.toggle('active',tracking);$('tracking').textContent='2D SEURANTA: '+(tracking?'ON':'OFF');
+ if(tracking){message('2D-kohdeseuranta aktiivinen. Rajaukset päivittyvät kamerakuvan mukana.');setStatus('TRACKING OBJECTS');trackLoop()}
+ else{clearTimeout(trackTimer);tracks=[];ctx.clearRect(0,0,innerWidth,innerHeight);setStatus('VISION SYSTEM ONLINE');message('2D-seuranta pysäytetty.');diagnostics()}
+});
+async function trackLoop(){if(!tracking)return;await detect(false);if(tracking)trackTimer=setTimeout(trackLoop,450)}
+function setupSpeech(){
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR)return;
+ recognition=new SR();recognition.lang='fi-FI';recognition.continuous=true;recognition.interimResults=false;
+ recognition.onresult=e=>{const t=e.results[e.results.length-1][0].transcript.toLowerCase();if(t.includes('mitä mä katon')||t.includes('mitä minä katson')||t.includes('mitä näen')||t.includes('mitä tässä on')||t.includes('jarvis')){message('Äänikomento vastaanotettu. Analysoin näkymää…');detect(true)}};
+ recognition.onerror=()=>{if(listening){listening=false;$('listen').classList.remove('active');$('listen').textContent='KUUNTELE';setStatus('VOICE INPUT ERROR')}};
+ recognition.onend=()=>{if(listening){try{recognition.start()}catch(e){}}};
+}
+$('listen').addEventListener('click',()=>{
+ if(!recognition){message('Puheentunnistus ei ole käytettävissä tässä selainversiossa. Voit käyttää TUNNISTA-painiketta.');return}
+ if(!listening){listening=true;$('listen').classList.add('active');$('listen').textContent='KUUNTELEN…';setStatus('VOICE LISTENING');message('Kuuntelen komentoa: ”Jarvis, mitä mä katon?”');try{recognition.start()}catch(e){}}
+ else{listening=false;recognition.stop();$('listen').classList.remove('active');$('listen').textContent='KUUNTELE';setStatus('VISION SYSTEM ONLINE');message('Äänikuuntelu pysäytetty.')}
+});
+setupSpeech();
+</script>
+</body></html>
