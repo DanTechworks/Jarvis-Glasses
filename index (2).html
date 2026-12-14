@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050a12">
+<title>JARVIS Glasses 0.6</title>
+<style>
+:root{--bg:#050a12;--blue:#287bb8;--ice:#a9e8ff;--line:rgba(169,232,255,.55);--panel:rgba(5,15,28,.66)}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;color:#e8f8ff}
+#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#02060b}
+.shade{position:fixed;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(2,8,17,.62),transparent 22%,transparent 65%,rgba(2,8,17,.78))}
+.hud{position:fixed;inset:0;padding:max(18px,env(safe-area-inset-top)) 18px max(16px,env(safe-area-inset-bottom));pointer-events:none}
+.top{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:.22em;color:var(--ice);text-shadow:0 0 12px #1688c9}
+.brand{font-weight:700}.status{display:flex;gap:8px;align-items:center;color:#c5eaff}
+.dot{width:6px;height:6px;border-radius:50%;background:#61d7ff;box-shadow:0 0 10px #61d7ff}
+.corner{position:absolute;width:25px;height:25px;border-color:var(--line);border-style:solid;opacity:.8}
+.tl{top:72px;left:16px;border-width:1px 0 0 1px}.tr{top:72px;right:16px;border-width:1px 1px 0 0}
+.bl{bottom:135px;left:16px;border-width:0 0 1px 1px}.br{bottom:135px;right:16px;border-width:0 1px 1px 0}
+#overlay{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+.info{position:absolute;left:20px;top:92px;max-width:min(72vw,330px);padding:10px 12px;border-left:1px solid var(--ice);background:linear-gradient(90deg,rgba(7,28,47,.72),rgba(7,28,47,0));font-size:12px;line-height:1.45;color:#d9f4ff;text-shadow:0 1px 5px #000;pointer-events:none}
+.info strong{display:block;color:var(--ice);font-size:10px;letter-spacing:.18em;margin-bottom:3px}
+.bottom{position:absolute;left:18px;right:18px;bottom:max(18px,env(safe-area-inset-bottom));pointer-events:auto}
+.readout{min-height:44px;margin-bottom:12px;padding:9px 12px;background:var(--panel);border:1px solid rgba(115,204,255,.22);backdrop-filter:blur(12px);font-size:12px;color:#cceeff;display:flex;align-items:center;gap:9px}
+.readout .smallDot{width:5px;height:5px;background:var(--ice);border-radius:50%;flex:none;box-shadow:0 0 8px var(--ice)}
+.controls{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+button{border:1px solid rgba(131,210,255,.42);background:rgba(5,20,36,.82);color:#dff7ff;padding:14px 8px;font-size:10px;letter-spacing:.13em;font-weight:650;backdrop-filter:blur(12px);min-height:48px}
+button.primary{background:rgba(25,92,139,.78);border-color:rgba(169,232,255,.78)}
+button.active{background:rgba(35,128,180,.82);box-shadow:0 0 18px rgba(62,183,255,.22)}
+button:disabled{opacity:.45}
+.footer{display:flex;justify-content:space-between;margin-top:10px;font-size:9px;letter-spacing:.18em;color:rgba(194,231,250,.7)}
+#permission{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:28px;background:rgba(2,8,16,.88);z-index:5;text-align:center}
+#permission .box{max-width:330px}
+#permission h1{font-size:17px;letter-spacing:.22em;color:var(--ice)}
+#permission p{font-size:13px;line-height:1.6;color:#b9d6e8}
+#permission button{width:100%;margin-top:12px}
+.hidden{display:none!important}
+@media(min-width:700px){.hud{padding:24px 28px}.bottom{left:28px;right:28px;max-width:560px}.corner.tl,.corner.tr{top:86px}}
+</style>
+</head>
+<body>
+<video id="cam" autoplay muted playsinline></video>
+<canvas id="overlay"></canvas>
+<div class="shade"></div>
+<div class="hud">
+ <div class="top"><div class="brand">J.A.R.V.I.S. <span style="opacity:.55">/ GLASSES 0.6</span></div><div class="status"><span class="dot"></span><span id="state">VALMIUSTILA</span></div></div>
+ <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+ <div class="info" id="info"><strong>VISUAL SYSTEM</strong><span id="infoText">Kameranäkymä valmis. Käynnistä tunnistus tai 2D-seuranta.</span></div>
+ <div class="bottom">
+  <div class="readout"><span class="smallDot"></span><span id="readout">JARVIS odottaa komentoa.</span></div>
+  <div class="controls">
+   <button class="primary" id="recognize">TUNNISTA</button>
+   <button id="tracking">2D SEURANTA: OFF</button>
+   <button id="listen">KUUNTELE</button>
+  </div>
+  <div class="footer"><span>GLASSES VIEW</span><span id="fps">AI VISION STANDBY</span></div>
+ </div>
+</div>
+<div id="permission"><div class="box"><h1>J.A.R.V.I.S. 0.6</h1><p>Tämä versio käyttää kamerakuvaa selaimessa tapahtuvaan objektintunnistukseen. Salli kameran käyttö aloittaaksesi.</p><button class="primary" id="start">KÄYNNISTÄ KAMERA</button><p id="error" aria-live="polite"></p></div></div>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script>
+const video=document.getElementById('cam'), canvas=document.getElementById('overlay'),ctx=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+let model=null,stream=null,tracking=false,loopBusy=false,recognition=null,listening=false,tracks=[],nextId=1,lastRun=0;
+const fi={person:'henkilö',bicycle:'polkupyörä',car:'auto',motorcycle:'moottoripyörä',airplane:'lentokone',bus:'bussi',train:'juna',truck:'kuorma-auto',boat:'vene',traffic_light:'liikennevalo',fire_hydrant:'paloposti',stop_sign:'STOP-merkki',bench:'penkki',bird:'lintu',cat:'kissa',dog:'koira',horse:'hevonen',sheep:'lammas',cow:'lehmä',elephant:'norsu',bear:'karhu',zebra:'seepra',giraffe:'kirahvi',backpack:'reppu',umbrella:'sateenvarjo',handbag:'käsilaukku',tie:'solmio',suitcase:'matkalaukku',frisbee:'frisbee',skis:'sukset',snowboard:'lumilauta',sports_ball:'pallo',kite:'leija',baseball_bat:'pesäpallomaila',baseball_glove:'räpylä',skateboard:'skeittilauta',surfboard:'surffilauta',tennis_racket:'tennismaila',bottle:'pullo',wine_glass:'lasi',cup:'kuppi',fork:'haarukka',knife:'veitsi',spoon:'lusikka',bowl:'kulho',banana:'banaani',apple:'omena',sandwich:'voileipä',orange:'appelsiini',broccoli:'parsakaali',carrot:'porkkana',hot_dog:'hodari',pizza:'pizza',donut:'donitsi',cake:'kakku',chair:'tuoli',couch:'sohva',potted_plant:'ruukkukasvi',bed:'sänky',dining_table:'ruokapöytä',toilet:'WC-istuin',tv:'televisio',laptop:'kannettava tietokone',mouse:'hiiri',remote:'kaukosäädin',keyboard:'näppäimistö',cell_phone:'puhelin',microwave:'mikroaaltouuni',oven:'uuni',toaster:'leivänpaahdin',sink:'pesuallas',refrigerator:'jääkaappi',book:'kirja',clock:'kello',vase:'maljakko',scissors:'sakset',teddy_bear:'nalle',hair_drier:'hiustenkuivaaja',toothbrush:'hammasharja'};
+function say(text){if(!('speechSynthesis'in window))return; speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='fi-FI';u.rate=.94;u.pitch=.82;speechSynthesis.speak(u)}
+function setStatus(s){$('state').textContent=s}
+function message(s){$('readout').textContent=s;$('infoText').textContent=s}
+function resize(){const dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(innerWidth*dpr);canvas.height=Math.round(innerHeight*dpr);canvas.style.width=innerWidth+'px';canvas.style.height=innerHeight+'px';ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+async function startCamera(){
+ try{
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
+  video.srcObject=stream;await video.play();$('permission').classList.add('hidden');
+  setStatus('KAMERA VALMIS');message('Kamera toimii. Ladataan tunnistusmallia…');
+  if(!window.cocoSsd){throw new Error('Tunnistusmallia ei saatu ladattua. Tarkista internetyhteys ja lataa sivu uudelleen.')}
+  model=await cocoSsd.load({base:'mobilenet_v2'});
+  setStatus('JARVIS VALMIINA');message('Näköjärjestelmä valmis. Sano ”Jarvis, mitä mä katon?” tai paina TUNNISTA.');
+  $('fps').textContent='OBJECT RECOGNITION READY';
+ }catch(e){$('error').textContent=e.message||'Kameraa ei voitu käynnistää.';setStatus('VIRHE');}
+}
+function fitBox(p){const vw=video.videoWidth,vh=video.videoHeight,sw=innerWidth,sh=innerHeight;const scale=Math.max(sw/vw,sh/vh),rw=vw*scale,rh=vh*scale,ox=(sw-rw)/2,oy=(sh-rh)/2;return{x:p.bbox[0]*scale+ox,y:p.bbox[1]*scale+oy,w:p.bbox[2]*scale,h:p.bbox[3]*scale}}
+function draw(preds){
+ ctx.clearRect(0,0,innerWidth,innerHeight);
+ const now=[];
+ for(const p of preds.filter(x=>x.score>.48)){
+  const b=fitBox(p);now.push({class:p.class,score:p.score,b,id:null});
+ }
+ // Lightweight centroid matching keeps an object's label stable between adjacent frames.
+ for(const n of now){let best=null,dist=Infinity;for(const old of tracks){if(old.class!==n.class||old.used)continue;const d=Math.hypot((old.b.x+old.b.w/2)-(n.b.x+n.b.w/2),(old.b.y+old.b.h/2)-(n.b.y+n.b.h/2));if(d<dist&&d<Math.max(90,Math.max(n.b.w,n.b.h)*.7)){best=old;dist=d}}
+  if(best){n.id=best.id;best.used=true}else n.id=nextId++;
+ }
+ tracks=now.map(n=>({...n,used:false}));
+ for(const n of now){const {x,y,w,h}=n.b;ctx.strokeStyle='rgba(125,220,255,.95)';ctx.lineWidth=1.5;ctx.shadowColor='#36bfff';ctx.shadowBlur=10;ctx.strokeRect(x,y,w,h);ctx.shadowBlur=0;
+  const label=(fi[n.class]||n.class)+'  '+Math.round(n.score*100)+'%  ·  #'+n.id;
+  ctx.font='11px system-ui';const tw=ctx.measureText(label).width+14;const ly=Math.max(24,y-25);ctx.fillStyle='rgba(4,20,35,.86)';ctx.fillRect(x,ly,tw,21);ctx.fillStyle='#b9edff';ctx.fillText(label,x+7,ly+14);
+ }
+ return now;
+}
+async function detect(announce=false){
+ if(!model||video.readyState<2||loopBusy)return;
+ loopBusy=true;try{const preds=await model.detect(video);const found=preds.filter(p=>p.score>.48);draw(found);lastRun=Date.now();
+  if(announce){if(found.length){const unique=[...new Set(found.map(p=>fi[p.class]||p.class))];const result='Näen: '+unique.join(', ')+'.';message(result);say(result)}else{message('En tunnistanut vielä tuttuja kohteita. Kokeile suunnata kamera lähemmäs.');say('En tunnistanut tuttuja kohteita. Kokeile suunnata kamera lähemmäs.')}}
+  $('fps').textContent=tracking?'LIVE 2D TRACKING · '+found.length+' KOHDETTA':'SINGLE FRAME ANALYSIS';
+ }catch(e){message('Tunnistus epäonnistui: '+e.message)}finally{loopBusy=false}
+}
+$('recognize').addEventListener('click',()=>detect(true));
+$('tracking').addEventListener('click',()=>{
+ tracking=!tracking;$('tracking').classList.toggle('active',tracking);$('tracking').textContent='2D SEURANTA: '+(tracking?'ON':'OFF');
+ if(tracking){message('2D-seuranta käynnissä. Kohteiden rajaukset päivittyvät kamerakuvan mukana.');setStatus('SEURANTA AKTIIVINEN');trackLoop()}
+ else{setStatus('JARVIS VALMIINA');ctx.clearRect(0,0,innerWidth,innerHeight);tracks=[];message('2D-seuranta pysäytetty.')}
+});
+async function trackLoop(){if(!tracking)return;await detect(false);setTimeout(trackLoop,650)}
+function setupSpeech(){
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){$('listen').disabled=true;$('listen').textContent='ÄÄNI EI TUETTU';message('Tämä Safari-versio ei tarjoa puheentunnistusta. TUNNISTA-painike toimii silti.');return}
+ recognition=new SR();recognition.lang='fi-FI';recognition.continuous=true;recognition.interimResults=false;
+ recognition.onresult=e=>{const t=e.results[e.results.length-1][0].transcript.toLowerCase();message('Kuulin: “'+t+'”');if(t.includes('mitä mä katon')||t.includes('mitä minä katson')||t.includes('mitä näen')||t.includes('mitä tässä on')||t.includes('jarvis')){detect(true)}};
+ recognition.onerror=()=>{if(listening){listening=false;$('listen').classList.remove('active');$('listen').textContent='KUUNTELE';setStatus('ÄÄNIVIRHE')}};
+ recognition.onend=()=>{if(listening){try{recognition.start()}catch(e){}}};
+}
+$('listen').addEventListener('click',()=>{
+ if(!recognition){setupSpeech();if(!recognition)return}
+ if(!listening){listening=true;$('listen').classList.add('active');$('listen').textContent='KUUNTELEN…';setStatus('KUUNTELUTILA');message('Kuuntelen. Sano: ”Jarvis, mitä mä katon?”');try{recognition.start()}catch(e){}}
+ else{listening=false;recognition.stop();$('listen').classList.remove('active');$('listen').textContent='KUUNTELE';setStatus('JARVIS VALMIINA');message('Äänikuuntelu pysäytetty.')}
+});
+$('start').addEventListener('click',startCamera);
+setupSpeech();
+</script>
+</body>
+</html>
